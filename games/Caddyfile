@@ -1,0 +1,40 @@
+# Games host: TLS ends here; gamefetch speaks plain HTTP on the Docker network
+# only. Settings come from .env, through compose.yaml.
+{
+	email "{$STDG_ACME_EMAIL}"
+	skip_install_trust
+	# Clients send no SNI to an IP address: serve STDG_DOMAIN's certificate then.
+	default_sni {$STDG_DOMAIN}
+}
+
+(tls-acme) {
+}
+
+(tls-internal) {
+	tls internal
+}
+
+{$STDG_DOMAIN} {
+	import tls-{$STDG_TLS:acme}
+
+	header Strict-Transport-Security "max-age=31536000"
+
+	# gamefetch accepts at most 16 MiB per upload chunk; refuse bigger bodies
+	# here so a huge Content-Length never reaches it.
+	request_body {
+		max_size 17MB
+	}
+
+	# gamefetch's admin API is for the main host only (STDG_ADMIN_FROM,
+	# default: everyone, behind the admin key). Browser uploads carry their own
+	# signed ticket, so they stay reachable from anywhere.
+	@admin_blocked {
+		path /admin/*
+		not path /admin/v1/uploads/*
+		not remote_ip {$STDG_ADMIN_FROM}
+	}
+	respond @admin_blocked 404
+
+	# Downloads, Range requests and uploads pass through unchanged.
+	reverse_proxy gamefetch:8080
+}

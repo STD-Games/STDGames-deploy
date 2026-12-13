@@ -1,0 +1,31 @@
+# Main host: TLS ends here; stdgames-server speaks plain HTTP on the Docker
+# network only. Settings come from .env, through compose.yaml.
+{
+	email "{$STDG_ACME_EMAIL}"
+	skip_install_trust
+	# Clients send no SNI to an IP address: serve STDG_DOMAIN's certificate then.
+	default_sni {$STDG_DOMAIN}
+}
+
+(tls-acme) {
+}
+
+(tls-internal) {
+	tls internal
+}
+
+{$STDG_DOMAIN} {
+	import tls-{$STDG_TLS:acme}
+
+	header Strict-Transport-Security "max-age=31536000"
+
+	# The admin panel answers only to STDG_ADMIN_ALLOW (default: everyone;
+	# its own login still applies). Others get a plain 404.
+	@admin_blocked {
+		path /admin /admin/*
+		not remote_ip {$STDG_ADMIN_ALLOW}
+	}
+	respond @admin_blocked 404
+
+	reverse_proxy server:3000
+}

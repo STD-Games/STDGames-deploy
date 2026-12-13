@@ -1,0 +1,51 @@
+# TLS ends here; the servers behind speak plain HTTP on the Docker network only.
+# Settings come from .env, through compose.yaml.
+{
+	# ACME account email; empty registers without one.
+	email "{$STDG_ACME_EMAIL}"
+	# There is no system trust store to install Caddy's local CA into.
+	skip_install_trust
+	# Clients send no SNI to an IP address: serve STDG_DOMAIN's certificate then.
+	default_sni {$STDG_DOMAIN}
+}
+
+# STDG_TLS picks one of these: `acme` (default) or `internal`.
+(tls-acme) {
+	# Automatic HTTPS: Let's Encrypt / ZeroSSL, renewed by Caddy.
+}
+
+(tls-internal) {
+	# Caddy's own CA, for a LAN or a machine without a public domain.
+	# Its root is /data/caddy/pki/authorities/local/root.crt (see README.md).
+	tls internal
+}
+
+{$STDG_DOMAIN} {
+	import tls-{$STDG_TLS:acme}
+
+	header Strict-Transport-Security "max-age=31536000"
+
+	# gamefetch accepts at most 16 MiB per upload chunk; refuse bigger bodies
+	# here so a huge Content-Length never reaches it.
+	request_body {
+		max_size 17MB
+	}
+
+	# gamefetch under /fetch/, prefix stripped: /fetch/v1/games -> /v1/games.
+	# reverse_proxy passes Authorization and Range through unchanged.
+	@admin_blocked {
+		path /admin /admin/*
+		not remote_ip {$STDG_ADMIN_ALLOW:0.0.0.0/0 ::/0}
+	}
+	respond @admin_blocked 404
+
+	redir /fetch /fetch/
+	handle_path /fetch/* {
+		reverse_proxy gamefetch:8080
+	}
+
+	# Everything else: stdgames-server (metadata API, /cdn/ images, configs).
+	handle {
+		reverse_proxy server:3000
+	}
+}

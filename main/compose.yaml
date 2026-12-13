@@ -1,0 +1,60 @@
+# STDGames main host: Caddy (HTTPS) in front of stdgames-server
+# (metadata, images, configs, admin panel). Settings live in .env.
+# The games host (gamefetch + gamefs) is ../games, usually another machine.
+name: stdgames-main
+
+services:
+  caddy:
+    image: caddy:2.11
+    restart: unless-stopped
+    ports:
+      - "${STDG_HTTP_PORT:-80}:80"
+      - "${STDG_HTTPS_PORT:-443}:443"
+      - "${STDG_HTTPS_PORT:-443}:443/udp"
+    environment:
+      STDG_DOMAIN: ${STDG_DOMAIN:?set STDG_DOMAIN in .env}
+      STDG_TLS: ${STDG_TLS:-acme}
+      STDG_ACME_EMAIL: ${STDG_ACME_EMAIL:-}
+      STDG_ADMIN_ALLOW: ${STDG_ADMIN_ALLOW:-0.0.0.0/0 ::/0}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [backend]
+    depends_on: [server]
+
+  server:
+    image: ${STDG_SERVER_IMAGE:-ghcr.io/std-games/stdgames-server:latest}
+    build: ../../server
+    restart: unless-stopped
+    # No ports: only Caddy reaches it.
+    environment:
+      IGDB_ID: ${IGDB_ID:?set IGDB_ID in .env}
+      IGDB_SECRET: ${IGDB_SECRET:?set IGDB_SECRET in .env}
+      STEAM_KEY: ${STEAM_KEY:?set STEAM_KEY in .env}
+      STDG_SERVER_LANG: ${STDG_SERVER_LANG:-french}
+      # Admin panel -> games host. Empty = no Builds/Tokens pages.
+      STDG_GAMEFETCH_URL: ${STDG_GAMEFETCH_URL:-}
+      STDG_GAMEFETCH_ADMIN_KEY: ${STDG_GAMEFETCH_ADMIN_KEY:-}
+      # Only for a games host in `tls internal` mode: its root.crt in ./certs.
+      STDG_GAMEFETCH_CA: ${STDG_GAMEFETCH_CA:-}
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - server_resources:/data/resources
+      - server_config:/data/config
+      - server_history:/data/config-history
+      - server_admin:/data/admin
+      - ./certs:/certs:ro
+    networks: [backend]
+
+networks:
+  # Not `internal: true`: the server must reach Steam, IGDB and the games host.
+  backend: {}
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
+  server_resources: {}
+  server_config: {}
+  server_history: {}
+  server_admin: {}

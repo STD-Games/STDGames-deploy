@@ -1,0 +1,105 @@
+# STDGames on ONE machine (tests, small setups): Caddy (HTTPS) in front of
+# stdgames-server and gamefetch (under /fetch/). Real deployments use ../main
+# and ../games on two machines. Settings live in .env (copy .env.example).
+name: stdgames
+
+services:
+  caddy:
+    image: caddy:2.11
+    restart: unless-stopped
+    # The only published ports. 443/udp is HTTP/3.
+    ports:
+      - "${STDG_HTTP_PORT:-80}:80"
+      - "${STDG_HTTPS_PORT:-443}:443"
+      - "${STDG_HTTPS_PORT:-443}:443/udp"
+    environment:
+      STDG_DOMAIN: ${STDG_DOMAIN:?set STDG_DOMAIN in .env}
+      STDG_TLS: ${STDG_TLS:-acme}
+      STDG_ACME_EMAIL: ${STDG_ACME_EMAIL:-}
+      STDG_ADMIN_ALLOW: ${STDG_ADMIN_ALLOW:-0.0.0.0/0 ::/0}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates, ACME account and the internal CA: back this up.
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      backend:
+        # The server reaches gamefetch's admin API at https://STDG_DOMAIN/fetch
+        # through Caddy, like browsers do.
+        aliases: ["${STDG_DOMAIN}"]
+    depends_on: [server, gamefetch]
+
+  server:
+    image: ${STDG_SERVER_IMAGE:-ghcr.io/std-games/stdgames-server:latest}
+    build: ../../server
+    restart: unless-stopped
+    # No ports: only Caddy reaches it, over the backend network.
+    environment:
+      IGDB_ID: ${IGDB_ID:?set IGDB_ID in .env}
+      IGDB_SECRET: ${IGDB_SECRET:?set IGDB_SECRET in .env}
+      STEAM_KEY: ${STEAM_KEY:?set STEAM_KEY in .env}
+      STDG_SERVER_LANG: ${STDG_SERVER_LANG:-french}
+      STDG_GAMEFETCH_URL: https://${STDG_DOMAIN}/fetch
+      STDG_GAMEFETCH_ADMIN_KEY: ${GAMEFETCH_ADMIN_KEY:-}
+      # STDG_TLS=internal only: /certs/root.crt, Caddy's CA.
+      STDG_GAMEFETCH_CA: ${STDG_GAMEFETCH_CA:-}
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - server_resources:/data/resources
+      - server_config:/data/config
+      - server_history:/data/config-history
+      - server_admin:/data/admin
+      # STDG_TLS=internal: Caddy's root.crt copied here (README.md).
+      - ./certs:/certs:ro
+    networks: [backend]
+
+  gamefetch:
+    image: ${STDG_GAMEFETCH_IMAGE:-ghcr.io/std-games/gamefetch:latest}
+    build: ../../gamefetch
+    restart: unless-stopped
+    # No ports: only Caddy reaches it, under https://STDG_DOMAIN/fetch/.
+    environment:
+      GAMEFETCH_ADMIN_KEY: ${GAMEFETCH_ADMIN_KEY:-}
+      GAMEFETCH_ADMIN_ORIGIN: https://${STDG_DOMAIN}
+      GAMEFETCH_IMPORT: /data/import
+    volumes:
+      - gamefetch_library:/data/library
+      # Game folders: uploaded from the panel or rsynced; gamefs shares them.
+      - ${STDG_GAMES_DIR:-./games}:/data/import
+    networks: [backend]
+
+  # Opt-in: `docker compose --profile gamefs up -d`. SSH/sshfs only (no NFS, so
+  # no --privileged). Port 2222 is published: SSH is already encrypted.
+  gamefs:
+    profiles: [gamefs]
+    # Not published to a registry yet: built from ../Gamefs.
+    image: ${STDG_GAMEFS_IMAGE:-ghcr.io/std-games/gamefs:latest}
+    build: ../../Gamefs
+    restart: unless-stopped
+    ports:
+      - "${STDG_GAMEFS_PORT:-2222}:2222"
+    environment:
+      NFS_ENABLED: "0"
+    volumes:
+      - ${STDG_GAMES_DIR:-./games}:/shared:ro
+      - gamefs_hostkeys:/etc/ssh/hostkeys
+      - gamefs_admin_ssh:/home/admin/.ssh
+      - gamefs_std_ssh:/home/std/.ssh
+    networks: [backend]
+
+networks:
+  # A plain bridge, not `internal: true`: the server must reach Steam and IGDB.
+  # What keeps it private is that only Caddy publishes ports.
+  backend: {}
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
+  server_resources: {}
+  server_config: {}
+  server_history: {}
+  server_admin: {}
+  gamefetch_library: {}
+  gamefs_hostkeys: {}
+  gamefs_admin_ssh: {}
+  gamefs_std_ssh: {}
