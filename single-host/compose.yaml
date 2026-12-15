@@ -42,7 +42,8 @@ services:
       STDG_GAMEFETCH_URL: https://${STDG_DOMAIN}/fetch
       STDG_GAMEFETCH_ADMIN_KEY: ${GAMEFETCH_ADMIN_KEY:-}
       # STDG_TLS=internal only: /certs/root.crt, Caddy's CA.
-      STDG_GAMEFETCH_CA: ${STDG_GAMEFETCH_CA:-}
+      # No value: passed through only if set (the server rejects an empty path).
+      STDG_GAMEFETCH_CA:
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
       - server_resources:/data/resources
