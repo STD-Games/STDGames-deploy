@@ -63,6 +63,8 @@ services:
       GAMEFETCH_ADMIN_KEY: ${GAMEFETCH_ADMIN_KEY:-}
       GAMEFETCH_ADMIN_ORIGIN: https://${STDG_DOMAIN}
       GAMEFETCH_IMPORT: /data/import
+      # Who may download, without a token.
+      GAMEFETCH_ALLOWED_IP: ${STDG_ALLOWED_IP:?set STDG_ALLOWED_IP in .env}
     volumes:
       - gamefetch_library:/data/library
       # Game folders: uploaded from the panel or rsynced; gamefs shares them.
@@ -81,11 +83,12 @@ services:
       - "${STDG_GAMEFS_PORT:-2222}:2222"
     environment:
       NFS_ENABLED: "0"
+      # Who reads the games as `std`, without a key.
+      ALLOWED_IP: ${STDG_ALLOWED_IP}
     volumes:
       - ${STDG_GAMES_DIR:-./games}:/shared:ro
       - gamefs_hostkeys:/etc/ssh/hostkeys
       - gamefs_admin_ssh:/home/admin/.ssh
-      - gamefs_std_ssh:/home/std/.ssh
     networks: [backend]
 
 networks:
@@ -103,4 +106,3 @@ volumes:
   gamefetch_library: {}
   gamefs_hostkeys: {}
   gamefs_admin_ssh: {}
-  gamefs_std_ssh: {}

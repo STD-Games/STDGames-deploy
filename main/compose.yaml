@@ -33,7 +33,7 @@ services:
       IGDB_SECRET: ${IGDB_SECRET:?set IGDB_SECRET in .env}
       STEAM_KEY: ${STEAM_KEY:?set STEAM_KEY in .env}
       STDG_SERVER_LANG: ${STDG_SERVER_LANG:-french}
-      # Admin panel -> games host. Empty = no Builds/Tokens pages.
+      # Admin panel -> games host. Empty = no Builds pages.
       STDG_GAMEFETCH_URL: ${STDG_GAMEFETCH_URL:-}
       STDG_GAMEFETCH_ADMIN_KEY: ${STDG_GAMEFETCH_ADMIN_KEY:-}
       # Only for a games host in `tls internal` mode: its root.crt in ./certs.

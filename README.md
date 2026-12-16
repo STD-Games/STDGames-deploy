@@ -26,11 +26,32 @@ The Rust servers speak plain HTTP on the stack's private Docker network only.
 cd games
 cp .env.example .env
 docker compose run --rm gamefetch admin-key   # prints a key: GAMEFETCH_ADMIN_KEY
-$EDITOR .env      # STDG_DOMAIN, STDG_TLS, GAMEFETCH_ADMIN_KEY, GAMEFETCH_ADMIN_ORIGIN, STDG_GAMES_DIR
+$EDITOR .env      # STDG_DOMAIN, STDG_TLS, GAMEFETCH_ADMIN_KEY, GAMEFETCH_ADMIN_ORIGIN, STDG_ALLOWED_IP, STDG_GAMES_DIR
 mkdir -p games && sudo chown 10001 games      # STDG_GAMES_DIR, writable by gamefetch
 docker compose up -d                          # add --profile gamefs for sshfs
 curl https://dl.example.org/healthz           # ok
 ```
+
+## Who may download
+
+Players need no token, password or key: the games host checks their IP address.
+`STDG_ALLOWED_IP` in its `.env` lists the IPs and CIDRs allowed, for both
+gamefetch (downloads) and gamefs (sshfs). `*` allows everyone.
+
+```sh
+$EDITOR .env             # STDG_ALLOWED_IP=198.51.100.0/24 203.0.113.7
+docker compose up -d     # add --profile gamefs if you use it
+```
+
+- Everyone behind an allowed address (a school, a home router) gets in.
+- A refused launcher shows the address to add; so does
+  `docker compose logs gamefetch`.
+- Use the address the games host sees. With rootless Docker, or IPv6 clients on
+  an IPv4-only Docker network, that is Docker's own gateway (`172.…`) for
+  everyone: don't allow it, fix the network (IPv4 only, or IPv6 enabled in
+  Docker).
+- The admin panel's uploads and API keep their own key and tickets, and are
+  not limited to these addresses.
 
 ## Install the main host
 
@@ -67,7 +88,6 @@ from `ghcr.io/std-games/`.
   - or pick a folder you copied into `STDG_GAMES_DIR` with rsync (better for
     huge games);
   - then publish it, or clean old versions.
-- **Tokens:** download tokens for players.
 
 Security in short:
 - accounts are created by CLI only and passwords are hashed with Argon2;
@@ -85,7 +105,6 @@ The CLI still works on the games host:
 
 ```sh
 docker compose exec gamefetch gamefetch publish --game repo --version 2026-12-09 /data/import/REPO
-docker compose exec gamefetch gamefetch token add --name alice --games repo
 ```
 
 ## TLS modes
@@ -124,6 +143,7 @@ Each `.env.example` lists every setting with comments. The main ones:
 | games | `GAMEFETCH_ADMIN_KEY` | turns gamefetch's admin API on |
 | games | `GAMEFETCH_ADMIN_ORIGIN` | the main host's `https://` origin (browser uploads) |
 | games | `STDG_ADMIN_FROM` | IPs allowed on gamefetch's admin API (default: all) |
+| games | `STDG_ALLOWED_IP` | players' IPs/CIDRs, for downloads and sshfs (required) |
 | games | `STDG_GAMES_DIR` | game folders: uploads, rsync, gamefs share |
 
 ## Backups
@@ -136,8 +156,8 @@ Named Docker volumes, prefixed `stdgames-main_` or `stdgames-games_`:
 | `server_config`, `server_history` | launcher configs and their old versions |
 | `server_admin` | admin accounts |
 | `server_resources` | metadata and image cache (can be re-fetched) |
-| `gamefetch_library` | published games and `tokens.toml` |
-| `gamefs_*` | SSH host keys, authorized keys |
+| `gamefetch_library` | published games |
+| `gamefs_*` | SSH host keys, the admin's authorized keys |
 
 Plus the `STDG_GAMES_DIR` host folder. To back up a volume:
 
