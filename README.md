@@ -171,3 +171,7 @@ docker run --rm -v stdgames-games_gamefetch_library:/v:ro -v "$PWD":/out debian:
 ```sh
 docker compose pull && docker compose up -d
 ```
+
+`latest` is the newest build of each repo's main branch: its CI publishes the
+image on every push. To stay on one version, set the `STDG_*_IMAGE` variables
+in `.env` to a `:vX.Y.Z` or `:sha-<commit>` tag.

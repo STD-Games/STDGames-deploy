@@ -75,7 +75,6 @@ services:
   # no --privileged). Port 2222 is published: SSH is already encrypted.
   gamefs:
     profiles: [gamefs]
-    # Not published to a registry yet: built from ../Gamefs.
     image: ${STDG_GAMEFS_IMAGE:-ghcr.io/std-games/gamefs:latest}
     build: ../../Gamefs
     restart: unless-stopped
